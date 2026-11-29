@@ -1,0 +1,37 @@
+import SobatApp from './SobatApp';
+import { DEFAULT_BOOT } from '../lib/defaultTheme';
+
+export const dynamic = 'force-dynamic';
+
+async function loadInitialBoot() {
+  const gasUrl = process.env.GAS_API_URL;
+  if (!gasUrl) return DEFAULT_BOOT;
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    const res = await fetch(gasUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ aksi: '__boot__' }),
+      redirect: 'follow',
+      cache: 'no-store',
+      signal: ctrl.signal,
+    });
+    const text = await res.text();
+    const json = JSON.parse(text);
+    if (json && json.success && json.data && json.data.tema) {
+      return json.data;
+    }
+  } catch {
+    // Gunakan tema bawaan bila GAS lambat merespons atau belum di-deploy ulang
+  } finally {
+    clearTimeout(timer);
+  }
+  return DEFAULT_BOOT;
+}
+
+export default async function HomePage() {
+  const boot = await loadInitialBoot();
+  return <SobatApp initialBoot={boot} />;
+}
