@@ -25,11 +25,16 @@ export async function GET(request) {
         cache: 'no-store',
       });
       const text = await upstream.text();
+      info.httpStatus = upstream.status;
+      info.finalUrl = upstream.url;
       try {
         const json = JSON.parse(text);
         info.bridgeTest = json && json.success ? 'OK (Terhubung ke Apps Script)' : 'GAS mengembalikan error';
       } catch {
-        info.bridgeTest = 'GAGAL: Respons GAS bukan JSON (cek VercelBridge.gs & akses "Siapa saja")';
+        const titleMatch = text.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+        info.bridgeTest = 'GAGAL: Respons bukan JSON';
+        info.googleTitle = titleMatch ? titleMatch[1].trim() : '(tanpa title)';
+        info.googleSnippet = text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
       }
     } catch (e) {
       info.bridgeTest = 'GAGAL: ' + (e && e.message ? e.message : String(e));
@@ -46,8 +51,7 @@ export async function POST(request) {
       {
         success: false,
         data: null,
-        message:
-          'URL Apps Script belum diisi. Isi FALLBACK_GAS_URL di file config/gas.js atau atur GAS_API_URL di Environment Variables Vercel lalu Redeploy.',
+        message: 'URL Apps Script belum diisi di config/gas.js atau GAS_API_URL Vercel.',
         code: 'CONFIG',
       },
       { status: 500 }
@@ -69,12 +73,16 @@ export async function POST(request) {
       const json = JSON.parse(text);
       return NextResponse.json(json, { status: 200 });
     } catch {
+      const titleMatch = text.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
       return NextResponse.json(
         {
           success: false,
           data: null,
           message:
-            'Respons Google Apps Script bukan JSON. Pastikan file VercelBridge.gs sudah ditambahkan di Apps Script, dibuat Versi baru saat deployment, dan akses Web App diatur ke "Siapa saja".',
+            'Respons GAS bukan JSON (' +
+            upstream.status +
+            (titleMatch ? ' - ' + titleMatch[1].trim() : '') +
+            '). Buka /api/gas?test=1 untuk detail.',
           code: 'UPSTREAM_HTML',
         },
         { status: 502 }
